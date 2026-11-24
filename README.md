@@ -1,4 +1,4 @@
-# Brompton Enemies v3.15.0
+# Brompton Enemies v3.15.1
 
 Next.js app for Vercel: a password-protected tracker (news scanner, social watch, insights, product matrix, competitor profiles, weekly digest) with a scanner admin at `/admin`.
 
@@ -15,6 +15,11 @@ Local development: `CI_LOCAL_STORE=./.data npm run dev` keeps data on disk inste
 ## What is in it
 - Sections run across the top: **News & updates** (opening page), **Insights** (watchlist, momentum, portfolio and volumes, price chart, regions, activity, data gaps), **Product Comparison** (compare up to 6), **Competitors** (profiles, company panel, where-they-sell map, pictures), **Sources** (source manager and scanner status).
 - The scanner reads 129+ sources once a day, at about 07:50 UTC (and whenever you press **Run scan**). On Vercel's free plan a daily job can start any time within its hour (07:00 to 07:59 UTC), and the clock is UTC: that is 07:50 in London in winter and 08:50 in summer. The open page does not poll; it loads the news when opened and again if you return to the tab after 30 minutes; add a website or feed under Sources > Add source.
+
+## v3.15.1
+1. **Check links.** In Collect data, **Check links** opens each model's saved page link and says what is wrong with it. A wrong or outdated number in an address (Tern: `/uk/bikes/471/link-b7` instead of `/475/`) does not fail: the site quietly sends you to its general list page, which has no specs. The checker spots that, finds the model's own page on the list by its name, checks it, and offers **Use this link**, adding the `#tech_specs` part when the page has a spec section. It also flags pages with no readable spec table and sites that block automated readers. The re-checker now refuses a link that ends on a general list page instead of reading the wrong page. Manual use only; nothing runs by itself.
+2. **Every AI request now carries the model's page.** The guided "Collect data through AI" request was the only one that left the model's link out (the brand website appeared once). It now lists `page:` for each model (or says none is saved), and all three requests share rules for bad links: start from the page given, never return a category, list, search or shop home page, and look for the Specifications section.
+3. **Excel workbook.** **Collect data > Many brands at once > Download Excel workbook** makes one `.xlsx` with a Models sheet, a Brands sheet and a Read me sheet (frozen header, one row per model, a starter row for brands with no models). Fill in blanks, type **Not published** where a maker does not publish a value, then **Choose a filled-in file**: you see what would change before anything is saved. Blank cells never change anything. The workbook is made and read in your browser, so it uses no Vercel function; the two small libraries (`public/vendor`) load only when an Excel button is pressed. It is a portable copy and a place to fill data in, not a live database: the app still keeps its data where it did.
 
 ## v3.15.0
 1. **Cleaner numbers.** A brand's own blog or newsroom posts (an "Official" source, or a page on the brand's website) are tagged *Brand's own post* in News and no longer count towards Momentum or the 7-day changes, unless they are a launch, price change or recall. Their priority drops by 2. Brands marked **Not a direct competitor** on the profile (bike-share schemes such as Lime or Voi) are left out of Momentum. Motorcycle and motorsport stories are no longer kept by the scanner and existing ones are hidden.

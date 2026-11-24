@@ -125,3 +125,13 @@ test('a private maker: values the AI could not find can be closed as not publish
   const f=(brand,model)=>K.findExisting({brand,model},birdy,['Birdy','Tern']);
   assert.equal(f('Riese & Muller Birdy','P45').p.id,'b3');assert.equal(f('Birdy','Birdy P45').p.id,'b3');assert.equal(f('Tern','P45').p,null);
 });
+
+test('every AI request carries the link rules, and the one-request brief puts each model\'s page on its line',()=>{
+  const p={id:'m1',brand:'Tern',model:'Link B7',url:'https://www.ternbicycles.com/uk/bikes/475/link-b7#tech_specs'};
+  const t=K.buildMasterBrief({date:'2026-11-18',brands:[],models:[{p,missing:K.missingFor(p).slice(0,2)}],fresh:[]});
+  assert.match(t,/start here: https:\/\/www\.ternbicycles\.com\/uk\/bikes\/475\/link-b7#tech_specs/,'the saved page, with its #section, is in the request');
+  assert.match(t,/general list page/);assert.match(t,/Never give a category page, list page, search page/);
+  const src=fs.readFileSync('public/collect.js','utf8');
+  assert.equal((src.match(/\.\.\.LINK_RULES/g)||[]).length,3,'guided, bulk and one-request prompts all use the link rules');
+  assert.ok(src.includes("' | page: ' + pageOf(x.p)"),'the guided request lists the model page on each model line');
+});

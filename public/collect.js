@@ -491,7 +491,7 @@
       '- Never guess, estimate or fill from memory. If you cannot find a value, use null.',
       '- Copy text values in the maker\'s own words, short. Numbers are plain numbers with no units or symbols.',
       '- If the page shows several variants, use the base model and name the variant in notes.',
-      '- Put the exact page address you used in sourceUrl (must start with https://).', '- Only return the fields listed for each item. Do not change anything else.',
+      '- Put the exact page address you used in sourceUrl (must start with https://).', ...LINK_RULES, '- Only return the fields listed for each item. Do not change anything else.',
       '- Return ONLY valid JSON, nothing before or after it, in exactly this shape:', '',
       '{"products":[{"id":"<copy the id>","brand":"<brand>","model":"<model>","<field>":<value>,"sourceUrl":"https://...","notes":""}]}', '');
     if (models.length) {
@@ -521,6 +521,12 @@
     items.forEach((x, i) => L.push(`${i + 1}. ${x.brand}${x.website ? ' | ' + x.website : ''}`, `   already known: ${x.known || 'nothing yet'}`, `   missing: ${x.missing.join(', ')}`));
     return L.join('\n');
   }
+  // Links are where AI answers most often go wrong: a wrong or outdated address quietly leads to a general list page with no specs.
+  const LINK_RULES = [
+    '- The link after "page:" (or "start here:") is where to start for that model. If it leads to a general list page, shows no specification table, or is for a different model or generation, find THIS model\'s own page on the maker\'s site, open its Specifications / Tech specs section, and give that page\'s exact address in sourceUrl.',
+    '- Some makers put a number in the address that changes with the model generation. A wrong number sends you to the general list page: look for the model\'s name on that list and use the address of its own page.',
+    '- Never give a category page, list page, search page or shop home page as sourceUrl. If no page for the model can be opened, use null and say why in notes.'
+  ];
   /* ---------- ONE request for everything that is missing ----------
      input: { date, brands: [{ brand, website, known, keys[] }], models: [{ p, missing[] }], fresh: [{ brand, website }] }
      The answer rules come first AND last (long prompts lose the middle), every key is spelled out per item, and a worked example
@@ -546,7 +552,7 @@
     L.push('TASK', `You are a research assistant completing a competitor database for a UK folding-bike retailer. Today is ${date}. Below are ${brands.length} brand${brands.length === 1 ? '' : 's'}, ${models.length} model${models.length === 1 ? '' : 's'}${fresh.length ? ` and ${fresh.length} brand${fresh.length === 1 ? '' : 's'} with no models yet` : ''} (${total} items). For each, find only the missing values listed, using web search, then answer in the format below. Work through the items in order.`, '',
       'ANSWER FORMAT (a program reads your answer, so follow every line)', ...CONTRACT.map((x, i) => `${i + 1}. ${x}`), '',
       'HOW TO FIND VALUES',
-      '- Models: the maker\'s own product page first (UK site, prices in GBP incl. VAT). If that fails, a large UK retailer, and say so in notes.',
+      '- Models: the maker\'s own product page first (UK site, prices in GBP incl. VAT). If that fails, a large UK retailer, and say so in notes.', ...LINK_RULES,
       '- Brands: the brand\'s own site, annual reports or filings, then trade press (BikeBiz, Cycling Industry News, Bike Europe). Use the latest full year and put it in figuresYear.',
       '- Never guess, estimate or answer from memory. Many makers (private companies especially) publish only 10 to 15 of these specs, and sales and revenue are often unpublished. null is the right and expected answer then. Do not keep searching: check the maker\'s page and one retailer, then move on.',
       '- Spend your effort on the headline keys (price, weight, fold size, wheel size, gears, material, launch, colours, handlebars), fit and warranty keys, and the electric keys. Component keys (frame, fork, contact points, drivetrain, wheels, brakes) are usually only on a full spec table: null if the page does not list them.',
@@ -606,14 +612,30 @@
 
     function skeleton() {
       root.innerHTML = `<div class="head"><div><h2>Collect data</h2><div class="sub">Pick a brand, see what is missing, then get it from a product page, an AI or by typing it. Every value is checked before it is saved, and nothing you already have is replaced unless you tick it.</div></div><div class="source-actions"><button type="button" class="imagebtn" id="clBulkBtn">Many brands at once</button></div></div>
-        <div id="clOverview"></div><div id="clRc"></div><div id="clWork"></div><datalist id="clShops">${['Evans Cycles', 'Halfords', 'Cycle Republic', 'Tredz', 'Sigma Sports', 'Wiggle', 'Leisure Lakes', 'Rutland Cycling', 'Mike\'s Bikes', 'Brompton Junction', 'Amazon UK'].map((x) => `<option value="${x}">`).join('')}</datalist>
+        <div id="clOverview"></div><div id="clRc"></div><div id="clLinkRes"></div><div id="clWork"></div><datalist id="clShops">${['Evans Cycles', 'Halfords', 'Cycle Republic', 'Tredz', 'Sigma Sports', 'Wiggle', 'Leisure Lakes', 'Rutland Cycling', 'Mike\'s Bikes', 'Brompton Junction', 'Amazon UK'].map((x) => `<option value="${x}">`).join('')}</datalist>
         <details class="panel cl-bulk" id="clBulk"><summary><strong>Many brands at once</strong> <span class="muted">spreadsheets and bulk AI requests</span></summary>
-          <div class="sub">Download a spreadsheet with every brand or model, fill in what you know, then choose it here. The check-and-save step opens in the brand card above, so nothing is saved until you have looked at it.</div>
-          <div class="source-actions"><button type="button" class="imagebtn" id="clTplM">Download models to fill in</button><button type="button" class="imagebtn" id="clTplB">Download brands to fill in</button><button type="button" class="imagebtn" id="clPick">Choose a filled-in file</button><input type="file" id="clFile" accept=".csv,.json,.txt,.tsv,text/*,application/json" hidden></div>
+          <div class="sub">Download an Excel workbook (or a CSV) with every brand and model, fill in what you know, then choose it here. Type “Not published” where a maker does not publish a value. The check-and-save step opens in the brand card above, so nothing is saved until you have looked at it.</div>
+          <div class="source-actions"><button type="button" class="imagebtn" id="clXlsx" title="One Excel file with every model and brand. Fill in the blanks, then choose it again here.">Download Excel workbook</button><button type="button" class="imagebtn" id="clTplM">Download models to fill in</button><button type="button" class="imagebtn" id="clTplB">Download brands to fill in</button><button type="button" class="imagebtn" id="clPick">Choose a filled-in file</button><input type="file" id="clFile" accept=".csv,.xlsx,.json,.txt,.tsv,text/*,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></div>
           <div id="clBriefBox"></div></details>`;
       root.dataset.ready = '1';
     }
-    async function loadFile(f) { ui.text = await f.text(); setMethod('paste', true); const t = $('#clText', root); if (t) t.value = ui.text; readNow(); scrollToPreview(); }
+    // Excel workbook (made by the Download Excel workbook button): read here in the browser, then previewed like any other import.
+    async function loadWorkbook(f) {
+      try {
+        const r = CIEXCEL.recordsFromSheets(await CIEXCEL.readFile(f), api);
+        if (!r.products.length && !r.brands.length) { toast('No models or brands with values were found in that workbook'); return; }
+        ui.text = r.text; setMethod('paste', true); const t = $('#clText', root); if (t) t.value = ui.text; readNow(); scrollToPreview();
+        toast(`Read ${pl(r.products.length, 'model')} and ${pl(r.brands.length, 'brand')} from the workbook${r.warnings.length ? '. ' + r.warnings[0] : ''}`);
+      } catch (e) { toast('Could not read that workbook: ' + e.message); }
+    }
+    async function downloadWorkbook() {
+      try {
+        toast('Making the workbook…');
+        await CIEXCEL.download([CIEXCEL.modelSheet(S.products, C.brands, api), CIEXCEL.brandSheet(C.brands, X.brandNow, api), CIEXCEL.readmeSheet(api)], `brompton-enemies-data-${today()}.xlsx`);
+        toast('Workbook downloaded. Fill in the blanks, then choose it again with “Choose a filled-in file”.');
+      } catch (e) { toast('Could not make the workbook: ' + e.message); }
+    }
+    async function loadFile(f) { if (/\.xlsx$/i.test(f.name)) return loadWorkbook(f); ui.text = await f.text(); setMethod('paste', true); const t = $('#clText', root); if (t) t.value = ui.text; readNow(); scrollToPreview(); }
     const scrollToPreview = () => { const pv = $('#clPreview', root); if (pv && pv.firstElementChild) pv.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 
     /* ----- step 3: check and save ----- */
@@ -776,7 +798,7 @@
         '- Never guess or fill from memory. If you cannot find a value, use null. Volumes and revenue are often unpublished: null is then the right answer.',
         '- If a figure is the company\'s own claim rather than audited, say so in notes and still give it.',
         '- Numbers are plain numbers with no units, symbols or commas. Money is GBP for models (if only EUR or USD is published use priceEUR / priceUSD instead). Revenue is in £ millions. Dimensions: foldH, foldW, foldL in cm.',
-        '- sourceUrl is the exact page you used (starting https://). Keep each model\'s exact name.',
+        '- sourceUrl is the exact page you used (starting https://). Keep each model\'s exact name.', ...LINK_RULES,
         '- Return ONLY valid JSON, nothing before or after, in exactly this shape:', '',
         `{"brands":[{"brand":"${b}","<field>":<value>,"sourceUrl":"https://...","notes":""}],"products":[{"brand":"${b}","model":"<exact model name>","<field>":<value>,"sourceUrl":"https://...","notes":""}]}`, '');
       L.push('1. BRAND FACTS (only the missing ones)');
@@ -784,7 +806,7 @@
       L.push('', '2. MODELS WE ALREADY TRACK (fill only the missing fields)');
       if (items.length) {
         const used = new Set(); items.forEach((x) => x.missing.forEach((m) => used.add(m.k)));
-        items.forEach((x, i) => L.push(`${i + 1}. ${x.p.model} | known: ${knownFacts(x.p) || 'nothing yet'} | missing: ${x.missing.map((m) => m.k).join(', ')}`));
+        items.forEach((x, i) => L.push(`${i + 1}. ${x.p.model}${pageOf(x.p) ? ' | page: ' + pageOf(x.p) : ' | page: none saved, find it on the maker\'s site'} | known: ${knownFacts(x.p) || 'nothing yet'} | missing: ${x.missing.map((m) => m.k).join(', ')}`));
         L.push('', 'MODEL FIELD GUIDE (key: label. format)', ...FIELDS.filter((x) => used.has(x.k)).map((x) => `- ${x.k}: ${x.l}. ${x.h}`));
       } else L.push(ms.length ? 'No gaps in the models we track.' : 'We track no models for this brand yet.');
       L.push('', '3. OTHER MODELS', `If ${b} currently sells bike models that are not listed above, add each as a new object in "products": its model name, line (the family, e.g. "C Line"), priceGBP, weightKg and any other specs you can verify. Only models on sale now.`);
@@ -958,9 +980,39 @@
         <textarea class="field cl-text" id="clText" spellcheck="false" placeholder="Weight: 12.5 kg&#10;Folded size: 64.5 x 58.5 x 27 cm&#10;Gears: 12-speed"></textarea><div class="cl-row tight"><button type="button" class="primary" id="clRead">Check it</button><span class="muted">or drop a .csv / .json file on the box</span></div></div>`;
       return `<div class="cl-m-b"><div id="clFacts">${factsForm(b)}</div><div id="clModelsBox">${renderModelsBox()}</div></div>`;
     }
+    /* ----- link check: is each model's saved page link any good? ----- */
+    function renderLinkRes() {
+      const box = $('#clLinkRes', root); if (!box) return; const L = ui.links;
+      if (!L) { box.innerHTML = ''; return; }
+      const done = L.rows.filter((r) => r.res), bad = done.filter((r) => !r.res.ok).length;
+      const icon = (r) => (!r.res ? '<span class="lk-wait" title="Checking">…</span>' : r.res.ok ? '<span class="lk-ok" title="Works">✓</span>' : ['to-listing', 'no-specs', 'moved', 'blocked', 'other-site'].includes(r.res.kind) ? '<span class="lk-warn" title="Needs attention">!</span>' : '<span class="lk-bad" title="Problem">✕</span>');
+      const rows = L.rows.map((r) => `<div class="lk-row"><div>${icon(r)}</div><div><strong>${esc(r.model)}</strong></div><div class="lk-msg">${r.url ? `<a class="lk-url" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">${esc(r.url.length > 78 ? r.url.slice(0, 77) + '…' : r.url)}</a><br>` : ''}${r.res ? esc(r.res.message) : 'Checking…'}${r.res && r.res.suggestion ? `<br><span class="lk-sug">${esc(r.res.suggestion)}</span>` : ''}</div><div>${r.res && r.res.suggestion ? `<button type="button" class="imagebtn" data-uselink="${esc(r.res.suggestion)}" data-id="${esc(r.id)}">Use this link</button>` : ''}</div></div>`).join('');
+      box.innerHTML = `<div class="panel cl-links"><div class="chart-head"><div><h3>Link check: ${esc(L.brand)}</h3><div class="sub">${L.busy ? `Checking… ${done.length} of ${L.rows.filter((r) => r.url).length}` : `${bad ? `${bad} of ${L.rows.length} need attention.` : 'All saved links work.'}`} The saved link is what the AI requests and the re-checker start from, so a wrong one costs you every time.</div></div><button type="button" class="linkbtn" id="clLinkClose">Close</button></div>${rows}</div>`;
+    }
+    async function checkLinks(b) {
+      if (!b) return;
+      const ms = S.products.filter((p) => p.brand === b && !disc(p));
+      ui.links = { brand: b, busy: true, rows: ms.map((p) => ({ id: p.id, model: p.model, url: pageOf(p), res: pageOf(p) ? null : { ok: false, kind: 'none', message: 'No page link saved yet. Add the address of the model\'s own page on the maker\'s site (Edit the model).' } })) };
+      renderLinkRes();
+      const L = ui.links;
+      for (const row of L.rows) {
+        if (!row.url) continue; if (ui.links !== L) return;
+        try { row.res = await call('POST', '/api/linkcheck', { url: row.url }); } catch (e) { row.res = { ok: false, kind: 'error', message: e.message }; }
+        renderLinkRes();
+      }
+      L.busy = false; renderLinkRes();
+    }
+    async function useLink(id, link) {
+      const p = S.products.find((x) => x.id === id); if (!p || !ui.links) return;
+      try {
+        const r = await call('POST', '/api/products', { products: [{ id: p.id, brand: p.brand, model: p.model, url: link }], via: 'collect', lenient: true }); S.products = r.products;
+        const row = ui.links.rows.find((x) => x.id === id); if (row) { row.url = link; row.res = null; renderLinkRes(); try { row.res = await call('POST', '/api/linkcheck', { url: link }); } catch (e) { row.res = { ok: true, kind: 'ok', message: 'Saved.' }; } }
+        toast('Link saved'); renderLinkRes(); try { renderBrief(); } catch (e) { /* ignore */ }
+      } catch (e) { toast('Not saved: ' + e.message); }
+    }
     function verLine(b) {
       const ms = S.products.filter((x) => x.brand === b), linked = ms.filter(pageOf), f = (S.brands[b] || {}).lastVerified;
-      return `<span class="muted">Facts checked ${fmtD(f)} · ${ms.filter(stale).length ? `${ms.filter(stale).length} of ${ms.length} models out of date` : ms.length ? 'models up to date' : 'no models'}</span><button type="button" class="imagebtn" id="clRcBrand"${linked.length ? '' : ' disabled'} title="Re-read the product page of every ${esc(b)} model now">Re-check ${esc(b)}</button>`;
+      return `<span class="muted">Facts checked ${fmtD(f)} · ${ms.filter(stale).length ? `${ms.filter(stale).length} of ${ms.length} models out of date` : ms.length ? 'models up to date' : 'no models'}</span><button type="button" class="imagebtn" id="clRcBrand"${linked.length ? '' : ' disabled'} title="Re-read the product page of every ${esc(b)} model now">Re-check ${esc(b)}</button><button type="button" class="imagebtn" id="clChkLinks" title="Open each model's saved page link and report links that lead to a general list page or a page with no specs, with a suggested fix">Check links</button>`;
     }
     function renderWork() {
       const box = $('#clWork', root); if (!box) return; const b = ui.wb; if (!b) { box.innerHTML = ''; return; }
@@ -1100,6 +1152,9 @@
       if (t.dataset.method) return setMethod(t.dataset.method);
       if (t.dataset.aimode) { ui.aiMode = t.dataset.aimode; return setMethodBody(); }
       if (t.id === 'clRcStale') return runRecheck(S.products.filter((p) => stale(p) && pageOf(p)).map((p) => p.id), 'Out-of-date models');
+      if (t.id === 'clChkLinks') return checkLinks(ui.wb);
+      if (t.id === 'clLinkClose') { ui.links = null; return renderLinkRes(); }
+      if (t.dataset.uselink) return useLink(t.dataset.id, t.dataset.uselink);
       if (t.id === 'clRcBrand') return runRecheck(S.products.filter((p) => p.brand === ui.wb && !disc(p)).map((p) => p.id), `Re-check of ${ui.wb}`);
       if (t.dataset.rcone) return runRecheck([t.dataset.rcone], 'Re-check');
       if (t.id === 'clRcShow') { ui.rc.total = 0; renderRc(); return scrollRc(); }
@@ -1131,6 +1186,7 @@
       if (t.id === 'clAddModel') return addModel();
       if (t.id === 'clShowReq') { const r = $('#clWbBrief', root); r.hidden = !r.hidden; t.textContent = r.hidden ? 'Show the request' : 'Hide the request'; return; }
       if (t.id === 'clWbCopy') { const v = ui.aiMode === 'recheck' ? buildRecheckBrief(ui.wb) : buildWorkBrief(ui.wb); try { await navigator.clipboard.writeText(v); t.textContent = 'Copied ✓'; setTimeout(() => { t.textContent = 'Copy the request'; }, 1600); toast(`Request for ${ui.wb} copied. Paste it into your AI, then paste its answer in step 2.`); } catch (err) { const r = $('#clWbBrief', root); r.hidden = false; r.select(); toast('Press Ctrl+C to copy the request'); } return; }
+      if (t.id === 'clXlsx') return downloadWorkbook();
       if (t.id === 'clTplM') return X.exportCsv();
       if (t.id === 'clTplB') return X.exportBrandsCsv();
       if (t.id === 'clCopy') { const v = $('#clBrief', root).value; try { await navigator.clipboard.writeText(v); toast('Request copied'); } catch (err) { $('#clBrief', root).select(); toast('Press Ctrl+C to copy'); } return; }
