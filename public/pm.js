@@ -182,7 +182,7 @@
   function openNews(brand, type) { C.evtSel = type || ''; const sel = $('#evtType'); if (sel) sel.value = type || ''; C.setNewsBrand(brand); }
 
   /* =====================  INSIGHTS (watchlist + insights on one page)  ===================== */
-  const TABS = [['overview', 'Overview'], ['markets', 'Markets'], ['portfolio', 'Portfolio and volumes'], ['chart', 'Charts'], ['gaps', 'Data gaps']];
+  const TABS = [['overview', 'Overview'], ['markets', 'Markets'], ['portfolio', 'Portfolio and volumes'], ['chart', 'Charts'], ['search', 'Search interest'], ['gaps', 'Data gaps']];
   // Short plain-English explanations, shown above each table so every number can be read without a manual.
   const gloss = (rows) => `<details class="howto"${S.howOpen ? ' open' : ''}><summary>How to read this</summary><dl>${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl></details>`;
   function wcard(b, mom) {
@@ -205,7 +205,7 @@
   function renderInsights() {
     const root = $('#pmInsights'); if (!root) return;
     const us = usName(), W = S.win, showWin = S.insTab === 'overview';
-    const body = { overview: insOverview, portfolio: insPortfolio, chart: insChart, markets: insMarkets, gaps: insGaps }[S.insTab]();
+    const body = { overview: insOverview, portfolio: insPortfolio, chart: insChart, markets: insMarkets, gaps: insGaps, search: () => (window.CIPM.insSearch ? window.CIPM.insSearch() : '') }[S.insTab]();
     root.innerHTML = `<div class="head"><div><h2>Insights</h2><div class="sub">Who matters, what they are doing, how big they are and how we compare. Us: <strong>${esc(us)}</strong>.</div></div>
       <div class="source-actions">${showWin ? `<div class="rangebar" id="pmWin" role="group" aria-label="Window">${[7, 30, 90].map((d) => `<button type="button" data-w="${d}" class="${d === W ? 'on' : ''}">${d} days</button>`).join('')}</div>` : ''}<button type="button" class="imagebtn" id="manageWatch">Manage watchlist</button></div></div>
       <div class="tabs2" role="tablist" aria-label="Insights sections">${TABS.map(([k, l]) => `<button type="button" role="tab" aria-selected="${k === S.insTab}" data-itab="${k}" class="${k === S.insTab ? 'on' : ''}">${l}</button>`).join('')}</div>${body}`;
@@ -911,6 +911,15 @@
     ['Record', [['url', 'Product page link', 'url'], ['sourceUrl', 'Where the specs came from (link)', 'url'], ['lastVerified', 'Last verified', 'date'], ['notes', 'Notes', 'text']]]
   ];
   const FKEYS = FDEF.flatMap((g) => g[1].map((x) => x[0]));
+  // The brand list was built once at start-up, so a brand added later never appeared in it. It is now rebuilt each time the dialog opens,
+  // and "+ New brand..." lets you add a brand that is not on your list yet, right here.
+  const NEWBRAND = '__new__';
+  function fillBrandSelect(selected) {
+    const sel = $('#pm-brand'); if (!sel) return;
+    const names = [...C.brands]; if (selected && selected !== NEWBRAND && !names.some((b) => b.toLowerCase() === String(selected).toLowerCase())) names.push(selected); // a model whose brand was removed from the list can still be edited
+    sel.innerHTML = names.sort((a, b) => (isUs(b) - isUs(a)) || a.localeCompare(b)).map((b) => `<option>${esc(b)}</option>`).join('') + `<option value="${NEWBRAND}">+ New brand…</option>`;
+  }
+  function showNewBrand() { const on = $('#pm-brand').value === NEWBRAND; ['#pm-newbrand-l', '#pm-newbrand-c'].forEach((s) => { const e = $(s); if (e) e.hidden = !on; }); const i = $('#pm-newbrand'); if (i) { i.required = on; if (on) i.focus(); } }
   function modelDialog() {
     const inp = ([k, l, t]) => `<label>${l}${t === 'select' ? `<select class="field" id="pm-${k}" required>${[...C.brands].sort((a, b) => (isUs(b) - isUs(a)) || a.localeCompare(b)).map((b) => `<option>${esc(b)}</option>`).join('')}</select>` : t === 'cat' ? `<select class="field" id="pm-${k}"><option value="">Same as brand</option>${CATS.map((c) => `<option>${c}</option>`).join('')}</select>` : `<input class="field" id="pm-${k}" type="${t}"${t === 'number' ? ' step="any" min="0"' : ''}${k === 'model' ? ' required maxlength="120"' : ''}>`}</label>`;
     const d = document.createElement('dialog'); d.id = 'pmModel';
@@ -919,11 +928,24 @@
       <div class="sf-res" id="pm-err" role="status"></div>
       <div class="form-actions"><button type="button" class="imagebtn danger" id="pm-del" hidden>Delete model</button><button type="button" class="imagebtn" data-close>Cancel</button><button class="primary">Save model</button></div></div></form>`;
     document.body.appendChild(d);
+    $('#pm-brand').closest('label').insertAdjacentHTML('afterend', '<label id="pm-newbrand-l" hidden>New brand name<input class="field" id="pm-newbrand" maxlength="80" autocomplete="off" placeholder="for example ADO"></label><label id="pm-newbrand-c" class="chk" hidden><input type="checkbox" id="pm-newbrand-src"> Also follow this brand\'s news</label>');
+    $('#pm-brand').addEventListener('change', showNewBrand);
     d.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) d.close(); });
     $('#pmModelForm').onsubmit = async (e) => {
       e.preventDefault();
       const o = { id: $('#pm-id').value }; FKEYS.forEach((k) => { o[k] = $('#pm-' + k).value.trim(); });
-      try { const r = await api('POST', '/api/products', { product: o }); S.products = r.products; d.close(); toast('Model saved'); if (!$('#pm-id').value) { const n = S.products.find((p) => p.brand === o.brand && p.model.toLowerCase() === o.model.toLowerCase()); if (n) addCmp(n.id); } renderMatrix(); } catch (err) { $('#pm-err').textContent = err.message; $('#pm-err').className = 'sf-res bad'; }
+      try {
+        if (o.brand === NEWBRAND) {
+          const name = $('#pm-newbrand').value.trim().replace(/\s+/g, ' ');
+          if (!name) throw new Error('Type the new brand name');
+          const have = C.brands.find((b) => b.toLowerCase() === name.toLowerCase());
+          if (have) o.brand = have;                       // it is already on your list: use that one
+          else {
+            const br = await api('POST', '/api/brands', { addCompetitor: { name, category: o.category || '', website: '', createSources: $('#pm-newbrand-src').checked } });
+            setBrandData(br); applyBrands(); o.brand = name;
+          }
+        }
+        const r = await api('POST', '/api/products', { product: o }); S.products = r.products; d.close(); toast('Model saved'); if (!$('#pm-id').value) { const n = S.products.find((p) => p.brand === o.brand && p.model.toLowerCase() === o.model.toLowerCase()); if (n) addCmp(n.id); } renderMatrix(); } catch (err) { $('#pm-err').textContent = err.message; $('#pm-err').className = 'sf-res bad'; }
     };
     $('#pm-del').onclick = async () => {
       const p = prodById($('#pm-id').value); if (!p || !confirm(`Delete ${prodName(p)}?`)) return;
@@ -933,9 +955,11 @@
   function openModel(p, brand) {
     $('#pmModelTitle').textContent = p ? 'Edit model' : 'Add model'; $('#pm-err').textContent = ''; $('#pm-err').className = 'sf-res';
     $('#pm-id').value = p ? p.id : '';
+    fillBrandSelect(p ? p.brand : brand);
     FKEYS.forEach((k) => { $('#pm-' + k).value = p && p[k] != null ? p[k] : ''; });
-    if (!p) { $('#pm-brand').value = brand || usName(); $('#pm-lastVerified').value = today(); const m = C.models.find((x) => x.name === $('#pm-brand').value); $('#pm-model').placeholder = m ? `e.g. ${m.model}` : ''; }
-    $('#pm-del').hidden = !p; $('#pmModel').showModal();
+    if ($('#pm-newbrand')) $('#pm-newbrand').value = '';
+    if (!p) { const known = brand && C.brands.find((b) => b.toLowerCase() === String(brand).toLowerCase()); $('#pm-brand').value = known || (brand ? NEWBRAND : usName()); if (!known && brand && $('#pm-newbrand')) $('#pm-newbrand').value = brand; $('#pm-lastVerified').value = today(); const m = C.models.find((x) => x.name === $('#pm-brand').value); $('#pm-model').placeholder = m ? `e.g. ${m.model}` : ''; }
+    showNewBrand(); $('#pm-del').hidden = !p; $('#pmModel').showModal();
   }
   /* One click: load the researched models bundled with the app (starter-data/products.json). Existing models are updated, none are deleted. */
   async function loadStarter() {
@@ -1680,7 +1704,7 @@
   document.body.insertAdjacentHTML('beforeend', `<dialog id="pmWatchDlg"><form id="pmWatchForm"><div class="mh"><strong>Manage watchlist</strong><button type="button" data-close aria-label="Close">×</button></div><div class="mb source-form"><div class="sub">Pin the 5 to 8 competitors that matter most. Set a threat level on each profile.</div><div class="checks" id="pmWatchList"></div><div class="form-actions"><button type="button" class="imagebtn" data-close>Cancel</button><button class="primary">Save watchlist</button></div></div></form></dialog>`);
   document.body.insertAdjacentHTML('beforeend', '<input type="file" id="mpicFile" accept="image/png,image/jpeg,image/webp" hidden>');
   $('#mpicFile').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; const p = prodById(S.mpic); if (!f || !p) return; if (!/^image\/(png|jpeg|webp)$/.test(f.type) || f.size > 12e6) return toast('Choose a PNG, JPEG or WebP picture under 12 MB'); editPicture(f, { title: `Picture: ${prodName(p)}`, onSave: (u) => saveModelPicture(p.id, u), onRemove: modelPic(p) ? () => removeModelPicture(p.id) : null }); };
-  window.CIPM = { S, api, RENDER, mkView, mkNav, go, C, usName, openModel, brandNow, setBrandData, applyBrands, exportBrandsCsv, exportCsv, modelPic, pictureFromPage, autoPicture, refresh };
+  window.CIPM = { renderInsights, openModel, S, api, RENDER, mkView, mkNav, go, C, usName, openModel, brandNow, setBrandData, applyBrands, exportBrandsCsv, exportCsv, modelPic, pictureFromPage, autoPicture, refresh };
   modelDialog(); brandDialog(); addCompetitorTools(); wire();
   S.cmp = Object.assign({ us: '', others: [] }, ld('cih_pm_cmp', {})); S.wide = ld('cih_pm_wide', true); S.views = ld('cih_pm_views', []).filter((v) => v && v.name && v.f); S.dens = ld('cih_pm_dens', 'compact') === 'comfortable' ? 'comfortable' : 'compact'; S.secClosed = new Set(ld('cih_pm_secs2', ['record']));   // v3.15: start with the key sections open (the old saved state had everything closed)
   { const vs = ld('cih_pm_visit', null) || {}; let base = vs.base || 0; if (vs.last && Date.now() - vs.last > 4 * 36e5) base = vs.last; if (!base) base = Date.now() - 7 * 864e5;

@@ -176,3 +176,9 @@ test('wide comparison: the names band is outside the scrolling bands, and the ba
   assert.ok(h.includes('.ap.hs{overflow:visible!important')&&h.includes('--pn:#070707'));
   assert.ok(p.includes('Drag to swap places')&&!p.includes('⠿')&&!p.includes('<span>Drag</span>'),'the drag handle is a small swap icon with no text');
 });
+
+test('Add model: the brand list is rebuilt on every open and a new brand can be added there',()=>{
+  const p=fs.readFileSync('public/pm.js','utf8');
+  for(const k of ["const NEWBRAND = '__new__'",'function fillBrandSelect','+ New brand…','id="pm-newbrand"','addCompetitor: { name, category: o.category','showNewBrand();'])assert.ok(p.includes(k),k);
+  assert.ok(p.indexOf('fillBrandSelect(p ? p.brand : brand);')<p.indexOf("FKEYS.forEach((k) => { $('#pm-' + k).value = p && p[k] != null"),'options are rebuilt before the value is set');
+});

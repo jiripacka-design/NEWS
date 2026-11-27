@@ -1,4 +1,4 @@
-# Brompton Enemies v3.15.1
+# Brompton Enemies v3.16.1
 
 Next.js app for Vercel: a password-protected tracker (news scanner, social watch, insights, product matrix, competitor profiles, weekly digest) with a scanner admin at `/admin`.
 
@@ -15,6 +15,18 @@ Local development: `CI_LOCAL_STORE=./.data npm run dev` keeps data on disk inste
 ## What is in it
 - Sections run across the top: **News & updates** (opening page), **Insights** (watchlist, momentum, portfolio and volumes, price chart, regions, activity, data gaps), **Product Comparison** (compare up to 6), **Competitors** (profiles, company panel, where-they-sell map, pictures), **Sources** (source manager and scanner status).
 - The scanner reads 129+ sources once a day, at about 07:50 UTC (and whenever you press **Run scan**). On Vercel's free plan a daily job can start any time within its hour (07:00 to 07:59 UTC), and the clock is UTC: that is 07:50 in London in winter and 08:50 in summer. The open page does not poll; it loads the news when opened and again if you return to the tab after 30 minutes; add a website or feed under Sources > Add source.
+
+## v3.16.1
+**Add model: a brand that is not on the list.** The Brand list in the Add model window was built once at start-up, so a brand added later (or never added, like ADO) was missing, and the box showed blank with no way forward. The list is now rebuilt each time the window opens and ends with **+ New brand…**: type the name and the brand is added as a competitor together with the model (tick "Also follow this brand's news" to add news sources; it is off by default to keep usage light). If the name already exists in a different case, the existing brand is used. If the window is opened for an unknown brand, "+ New brand…" is chosen with the name filled in. A model whose brand was removed from the list can still be edited.
+
+## v3.16.0
+**Search interest** (Insights > Search interest). Google Trends tells you what people actually search for, which a brand cannot inflate by publishing articles on its own site. Google has no free API for it, so you bring the lists in by hand (about five minutes a week, nothing runs by itself, no Vercel usage beyond opening the tab):
+1. **Choose what to look up.** Pick a market (UK, Germany, Worldwide, China, US, France) and a topic (who people compare us with, security, accessories, features people want, new models and colours, price and second-hand). Tick up to four phrases; the first is a fixed reference so weeks can be compared. **Open in Google Trends** builds the link. The topic you have used least recently is suggested, so the weeks rotate. Phrases from your last upload's ideas are offered as follow-ups.
+2. **Add the lists you downloaded.** Download the Top and Rising lists (searches and topics) with the download icon on each Google Trends panel and choose the files. The market and dates are read from the file name; you say what the lists are about. Files are kept as dated snapshots.
+3. **What stands out.** Ideas written from the numbers, each with its evidence, a confidence label (Early hint, Worth a look), a Check in Google Trends link, a **Copy AI prompt** button (with the numbers in it) and **Save to research list**: category searches rising while brand searches slip; names not in your brand list (Breakout is kept as an early signal); shop own-brands people compare with; security and accessory searches; second-hand and price; model names gaining; Breakouts for known brands. **What people look for** shows each theme's share and direction. **New since the previous upload** is flagged.
+4. **Honest numbers.** Each list is scaled 0 to 100 against its own biggest item, so figures are relative. A change on a tiny base (interest below 3) is faded and never headlined: +200% on a handful of searches is not a trend. Off-topic rows (a chemical element, the word "good") are hidden by default, and you can hide more.
+
+Limits: it is search interest, not sales or switching; small brands will be too small to measure; Google Trends has little data for mainland China (Baidu Index is the usual source); the "Interest over time" file is not read yet.
 
 ## v3.15.1
 1. **Check links.** In Collect data, **Check links** opens each model's saved page link and says what is wrong with it. A wrong or outdated number in an address (Tern: `/uk/bikes/471/link-b7` instead of `/475/`) does not fail: the site quietly sends you to its general list page, which has no specs. The checker spots that, finds the model's own page on the list by its name, checks it, and offers **Use this link**, adding the `#tech_specs` part when the page has a spec section. It also flags pages with no readable spec table and sites that block automated readers. The re-checker now refuses a link that ends on a general list page instead of reading the wrong page. Manual use only; nothing runs by itself.
